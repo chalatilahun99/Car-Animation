@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>City Drive</title>
+<style>
+  body { margin:0; background:#1d2a33; text-align:center; }
+  canvas { width:100%; max-width:900px; display:block; margin:auto; }
+  button { margin:12px; padding:10px 26px; font-size:16px; cursor:pointer; }
+</style>
+</head>
+<body>
+<canvas id="screen" width="900" height="420"></canvas>
+<button id="btn">Stop</button>
+
+<script>
+const c = document.getElementById("screen").getContext("2d");
+const LOOP = 1800;            // the street repeats after this distance
+let distance = 0, speed = 0, time = 0, driving = true;
+
+document.getElementById("btn").onclick = function () {
+  driving = !driving;
+  this.textContent = driving ? "Stop" : "Drive";
+};
+
+// Simple shapes
+function box(x, y, w, h, color) { c.fillStyle = color; c.fillRect(x, y, w, h); }
+function circle(x, y, r, color) {
+  c.fillStyle = color; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
+}
+// Where an object appears on screen
+function place(pos, move) { return (((pos - move) % LOOP) + LOOP) % LOOP - 250; }
+
+function building(x, w, h, color) {
+  box(x, 280 - h, w, h, color);
+  for (let wy = 290 - h; wy < 255; wy += 28)
+    for (let wx = x + 10; wx < x + w - 15; wx += 25) box(wx, wy, 13, 16, "#cfe8ff");
+}
+function house(x, color) {
+  box(x, 215, 100, 65, color);
+  c.fillStyle = "#8b3a2b"; c.beginPath();
+  c.moveTo(x - 10, 215); c.lineTo(x + 50, 170); c.lineTo(x + 110, 215); c.fill();
+  box(x + 40, 240, 22, 40, "#5a3b22");
+  box(x + 10, 230, 20, 18, "#cfe8ff");
+  box(x + 72, 230, 20, 18, "#cfe8ff");
+}
+function tree(x) {
+  box(x - 5, 235, 10, 50, "#6b4423");
+  circle(x, 220, 24, "#2f7d3a");
+  circle(x - 17, 237, 17, "#3a9147");
+  circle(x + 17, 237, 17, "#276b31");
+}
+function car(x, y, color, size, direction) {
+  c.save();
+  c.translate(x, y);
+  c.scale(size * direction, size);
+  c.fillStyle = color; c.beginPath(); c.roundRect(0, -45, 180, 35, 12); c.fill();
+  c.beginPath(); c.roundRect(35, -78, 100, 42, [30, 34, 0, 0]); c.fill();
+  box(50, -70, 32, 24, "#cfe8ff");
+  box(90, -70, 32, 24, "#cfe8ff");
+  box(172, -38, 8, 10, "#ffe680");     // front light
+  box(0, -38, 7, 10, "#ff3b30");       // back light
+  for (const wx of [40, 140]) {
+    circle(wx, -10, 19, "#111");
+    circle(wx, -10, 9, "#bbb");
+    const a = distance / 19;           // wheels turn as the car moves
+    c.strokeStyle = "#333"; c.lineWidth = 3; c.beginPath();
+    c.moveTo(wx - 9 * Math.cos(a), -10 - 9 * Math.sin(a));
+    c.lineTo(wx + 9 * Math.cos(a), -10 + 9 * Math.sin(a));
+    c.stroke();
+  }
+  c.restore();
+}
+
+function animate() {
+  time++;
+  // Traffic light: green, then yellow, then red
+  const t = time % 660;
+  const light = t < 360 ? "green" : t < 440 ? "yellow" : "red";
+  const lightX = place(1100, distance);
+  const gap = lightX - 400;            // space between car and stop line
+
+  let target = driving ? 4 : 0;
+  const mustStop = light === "red" || (light === "yellow" && gap > 80);
+  if (mustStop && gap > -10 && gap < 200)
+    target = Math.min(target, gap < 2 ? 0 : gap * 0.03);
+  speed = Math.min(speed + 0.05, target);
+  distance += speed;
+
+  // Sky, sun, clouds
+  box(0, 0, 900, 420, "#9fd3f2");
+  circle(800, 60, 32, "#ffd93b");
+  for (const p of [200, 800, 1400]) {
+    const x = place(p, distance * 0.2 + time * 0.2);
+    circle(x, 60, 22, "#fff"); circle(x + 25, 52, 28, "#fff"); circle(x + 52, 62, 20, "#fff");
+  }
+
+  // Grass, buildings, houses, trees
+  box(0, 265, 900, 35, "#6fae4f");
+  building(place(100, distance), 110, 190, "#7d8ca3");
+  building(place(230, distance), 90, 140, "#c28b62");
+  house(place(430, distance), "#f2d7a0");
+  house(place(620, distance), "#d9e3ea");
+  building(place(880, distance), 130, 220, "#596b80");
+  building(place(1250, distance), 100, 170, "#a9746e");
+  house(place(1480, distance), "#efc3b0");
+  for (const p of [20, 370, 570, 760, 1060, 1180, 1400, 1640, 1720])
+    tree(place(p, distance));
+
+  // Sidewalk and road
+  box(0, 280, 900, 20, "#c9c5bc");
+  box(0, 300, 900, 120, "#3b3f45");
+  for (let x = -(distance % 80); x < 900; x += 80) box(x, 354, 42, 5, "#fff");
+  box(lightX - 20, 358, 8, 62, "#fff");             // stop line
+
+  // Other cars in the far lane
+  car(place(500, distance + time * 2) + 100, 345, "#2d6cdf", 0.65, -1);
+  car(place(1400, distance + time * 2) + 100, 345, "#f2a11d", 0.65, -1);
+
+  // Traffic light pole
+  box(lightX, 190, 6, 110, "#222");
+  box(lightX - 12, 125, 30, 75, "#222");
+  circle(lightX + 3, 140, 9, light === "red" ? "#ff3b30" : "#552222");
+  circle(lightX + 3, 162, 9, light === "yellow" ? "#ffd60a" : "#554a11");
+  circle(lightX + 3, 184, 9, light === "green" ? "#34c759" : "#174d28");
+
+  // Our car
+  car(200, 402, "#d7261e", 1, 1);
+  requestAnimationFrame(animate);
+}
+animate();
+</script>
+</body>
+</html>
